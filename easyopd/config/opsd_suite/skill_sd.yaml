@@ -1,0 +1,12 @@
+# Skill-SD arXiv:2604.10674
+extends: base.yaml
+
+method:
+  name: skill_sd
+  privileged_signal: trajectory_skill
+  teacher_mode: dynamic_sync
+
+skill_sd:
+  teacher_sync: paper_default
+  skill_source: on_policy_trajectory_group
+  skill_answer_filter: true

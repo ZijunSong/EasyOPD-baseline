@@ -1,0 +1,11 @@
+# SDPO - RL via Self-Distillation arXiv:2601.20802
+extends: base.yaml
+
+method:
+  name: sdpo
+  privileged_signal: peer_feedback
+  teacher_mode: ema
+
+self_distillation:
+  alpha: 0.5
+  teacher_update_rate: 0.05

@@ -1,0 +1,8 @@
+{
+  "train_total": 100,
+  "eval_total": 0,
+  "duplicates_found": 0,
+  "clean_count": 100,
+  "duplicates": [],
+  "clean_path": "data/opsd_suite/train_clean.parquet"
+}

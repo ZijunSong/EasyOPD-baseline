@@ -1,0 +1,10 @@
+# OPHSD arXiv:2605.08741
+extends: base.yaml
+
+method:
+  name: ophsd
+  privileged_signal: plan_harness
+  teacher_mode: frozen_initial
+
+ophsd:
+  harness: plan_solve

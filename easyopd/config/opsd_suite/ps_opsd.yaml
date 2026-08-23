@@ -1,0 +1,7 @@
+# PS-OPSD arXiv:2608.01589
+extends: base.yaml
+
+method:
+  name: ps_opsd
+  privileged_signal: problem_space_card
+  teacher_mode: frozen_initial

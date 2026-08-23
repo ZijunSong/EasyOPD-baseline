@@ -1,0 +1,12 @@
+# OPCD - On-Policy Context Distillation arXiv:2602.12275
+extends: base.yaml
+
+method:
+  name: opcd
+  privileged_signal: context_card
+  teacher_mode: frozen_initial
+
+training:
+  opcd:
+    kl_loss_type: full
+    on_policy_merge: true

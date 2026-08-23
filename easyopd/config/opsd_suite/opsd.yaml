@@ -1,0 +1,11 @@
+# OPSD - Self-Distilled Reasoner arXiv:2601.18734
+extends: base.yaml
+
+method:
+  name: opsd
+  privileged_signal: reference_solution
+  teacher_mode: frozen_initial
+
+distillation:
+  loss_mode: opsd
+  loss_agg_mode: token-mean

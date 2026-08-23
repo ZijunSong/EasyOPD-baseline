@@ -1,0 +1,11 @@
+# SR-OPSD arXiv:2608.09745
+extends: base.yaml
+
+method:
+  name: sr_opsd
+  privileged_signal: reference_solution
+  teacher_mode: frozen_initial
+
+sr_opsd:
+  lambda_mix: 0.5
+  renorm_order: 1.0

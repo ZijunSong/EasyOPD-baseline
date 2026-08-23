@@ -1,0 +1,10 @@
+# SDS arXiv:2608.07935
+extends: base.yaml
+
+method:
+  name: sds
+  privileged_signal: reference_solution
+  teacher_mode: frozen_initial
+
+sds:
+  anchor_alpha: 1.0

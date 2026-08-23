@@ -1,0 +1,19 @@
+# Top-16 baseline: untrained Qwen3-4B-Base, avg@16 eval (OPSD paper protocol)
+extends: base.yaml
+
+method:
+  name: top_16
+  description: "Untrained base model, 16 samples per problem (avg@16)"
+  eval_only: true
+  privileged_signal: none
+  teacher_mode: none
+
+training:
+  total_training_steps: 0
+
+eval:
+  samples_per_problem: 16
+  temperature: 0.7
+  top_p: 0.95
+  max_new_tokens: 4096
+  metric: avg@16

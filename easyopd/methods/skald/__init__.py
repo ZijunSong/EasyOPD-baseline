@@ -1,0 +1,10 @@
+"""SKALD: skill card privileged self-distillation. arXiv:2608.09826."""
+
+from easyopd.registry import register_method
+
+
+@register_method("skald")
+class SKALDMethod:
+    name = "skald"
+    description = "Distill abstract skills into weights via tilted OPSD"
+    paper_url = "https://arxiv.org/abs/2608.09826"

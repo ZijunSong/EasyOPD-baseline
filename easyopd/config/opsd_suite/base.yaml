@@ -1,0 +1,63 @@
+# OPSD Suite unified base config
+# Qwen3-4B-Base, 10K prompts, unified rollout settings
+
+suite:
+  seed: 42
+  phase: screen
+  methods:
+    - opsd
+    - opcd
+    - sdpo
+    - skill_sd
+    - ophsd
+    - ps_opsd
+    - u_opsd
+    - sds
+    - sr_opsd
+    - skald
+
+method:
+  name: opsd_suite_base
+
+model:
+  name_or_path: Qwen/Qwen3-4B-Base
+  smoke_model: Qwen/Qwen3-0.6B-Base
+
+data:
+  dataset: Ashkchamp/Openthoughts_math_filtered_30K
+  train_size: 10000
+  split_seed: 42
+  train_parquet: data/opsd_suite/train_clean.parquet
+  train_with_pi: data/opsd_suite/train_with_pi.parquet
+
+rollout:
+  temperature: 0.7
+  top_p: 0.95
+  max_new_tokens: 2048
+  group_size: 8
+
+training:
+  epochs: 1
+  lr: 5.0e-7
+  gradient_clip_norm: 1.0
+  total_training_steps: 500
+  train_batch_size: 64
+
+teacher:
+  default_mode: frozen_initial
+
+eval:
+  temperature: 0.7
+  top_p: 0.95
+  max_new_tokens: 4096
+  samples_per_problem: 8
+  benchmarks:
+    - aime24
+    - aime25
+    - hmmt25
+    - math500
+    - amc23
+
+logging:
+  save_jsonl: true
+  output_root: outputs/opsd_suite

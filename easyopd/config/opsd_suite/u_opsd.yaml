@@ -1,0 +1,11 @@
+# U-OPSD arXiv:2608.06296
+extends: base.yaml
+
+method:
+  name: u_opsd
+  privileged_signal: self_consistency_pseudo
+  teacher_mode: frozen_initial
+
+u_opsd:
+  confidence_threshold: 0.5
+  group_size: 8
