@@ -20,7 +20,7 @@ torchao==0.11.0
 
 # ---- Attention / kernels (--no-build-isolation) ----
 flash-attn==2.7.4.post1
-flash-attn-4==4.0.0b17
+flash-attn-4==4.0.0b27
 xformers==0.0.29.post2
 
 # ---- Inference / rollout engines ----
