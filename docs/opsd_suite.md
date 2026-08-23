@@ -1,6 +1,6 @@
 # OPSD Suite 详细文档
 
-参见 `easyopd_opsd_10methods_reproduction.md` 获取完整实现规范。
+参见 [opsd_10methods_reproduction.md](opsd_10methods_reproduction.md) 获取完整实现规范。
 
 ## 快速命令
 

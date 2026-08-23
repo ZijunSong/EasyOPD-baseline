@@ -2,6 +2,8 @@
 
 基于 [EasyOPD](https://github.com/lds-ustc/EasyOPD) 在统一 setting 下复现 10 个近期 OPSD / Skill-Internalization 方法。
 
+> 更多文档见 [docs/index.md](docs/index.md)。
+
 ## 方法列表
 
 | Registry | 论文 | arXiv |
@@ -194,14 +196,18 @@ pytest -q tests/opsd_suite
 ## 9. 仓库结构
 
 ```
+README.md                   # 本页：OPSD suite 快速上手
+docs/
+  index.md                  # 文档总索引
+  opsd_suite.md             # OPSD suite 详细说明
+  opsd_10methods_reproduction.md  # 实现规范
+  scape/ acceptance/ audits/ contracts/  # 架构、验收、审计文档
 easyopd/methods/
-  self_distill_common/    # 共享抽象
-  opsd/ opcd/ sdpo/ skill_sd/ ophsd/ ps_opsd/ u_opsd/ sds/ sr_opsd/ skald/
+  self_distill_common/      # 共享抽象
+  opsd/ opcd/ sdpo/ ...     # 10 方法 + top_16 baseline
 easyopd/config/opsd_suite/  # 每方法 YAML
-easyopd/opsd_suite/         # PI 过滤器等
 scripts/opsd_suite/         # 数据、训练、评测脚本
 tests/opsd_suite/           # 单元测试
-docs/opsd_suite.md          # 详细文档
 ```
 
 ---

@@ -4,7 +4,7 @@
 EasyOPD 是一个基于 [verl](https://github.com/volcengine/verl) 的统一 On-Policy Distillation (OPD) 框架。我们的目标是将 ROPD、SimCT、SOD、DSKD、ALM 等不同的 OPD 方法整合到一个统一的代码库中，提供 EasyEdit 式的统一用户接口，让用户只需切换 yaml 配置文件即可调用不同的 OPD 方法。
 
 - **项目地址：** https://github.com/lds-ustc/EasyOPD.git
-- **底层框架：** verl（原始 verl 文档见 [README_VERL.md](README_VERL.md)）
+- **底层框架：** verl（原始 verl 文档见 [verl_upstream.md](verl_upstream.md)）
 - **待整合的方法仓库：**
   - [ROPD](https://github.com/Peregrine123/ROPD_official) — Rubric-based On-Policy Distillation（黑盒 OPD）
   - [SimCT](https://github.com/sunjie279/SimCT-) — Cross-Tokenizer On-Policy Distillation
@@ -63,7 +63,7 @@ EasyOPD/
 ├── examples/                      # 训练脚本
 ├── recipe/                        # verl-recipe submodule
 ├── README.md                      # 本文件
-├── README_VERL.md                 # verl 原始 README
+├── docs/verl_upstream.md          # verl 原始 README
 └── ...
 ```
 

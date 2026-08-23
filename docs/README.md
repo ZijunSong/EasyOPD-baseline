@@ -1,5 +1,7 @@
 # verl documentations
 
+> EasyOPD-baseline 文档导航见 [index.md](index.md)。以下为上游 verl Sphinx 站点构建说明。
+
 ## Build the docs
 
 ```bash
