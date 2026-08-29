@@ -17,8 +17,20 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from easyopd.opsd_suite.methods import (
     ALL_METHODS,
     BASELINE_METHODS,
+    DEFAULT_SCREEN_MODEL,
     EVAL_ONLY_BASELINES,
+    SCREEN_GROUP_SIZE,
+    SCREEN_LR,
+    SCREEN_MAX_NEW_TOKENS,
+    SCREEN_TEMPERATURE,
+    SCREEN_TOP_P,
+    SCREEN_TRAIN_BATCH_SIZE,
+    SCREEN_TRAIN_STEPS,
+    SMOKE_MODEL,
     SUITE_METHODS,
+    eval_samples_for_method,
+    resolve_model_path,
+    suite_run_dir,
 )
 
 DEFAULT_SEEDS = [42, 43, 44]
@@ -49,42 +61,44 @@ def write_run_metadata(
     method: str,
     seed: int,
     profile: str,
+    model_name: str,
     eval_only: bool = False,
 ):
+    samples = eval_samples_for_method(method)
     meta = {
         "method": method,
         "seed": seed,
         "profile": profile,
-        "base_model": "Qwen/Qwen3-4B-Base",
+        "base_model": model_name,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "privileged_signal": "none" if eval_only else method,
         "teacher_mode": "none" if eval_only else "frozen_initial",
         "eval_only": eval_only,
+        "eval_metric": f"avg@{samples}",
+        "samples_per_problem": samples,
     }
-    if method == "top_16":
-        meta["eval_metric"] = "avg@16"
-        meta["samples_per_problem"] = 16
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / "run_metadata.json", "w") as f:
         json.dump(meta, f, indent=2)
 
 
-def run_smoke_eval_only(method: str, seed: int, profile: str):
-    out_dir = PROJECT_ROOT / "outputs" / "opsd_suite" / method / f"seed{seed}" / profile
-    write_run_metadata(out_dir, method, seed, profile, eval_only=True)
+def run_smoke_eval_only(method: str, seed: int, profile: str, model_name: str):
+    out_dir = PROJECT_ROOT / suite_run_dir(method, seed, model_name) / profile
+    write_run_metadata(out_dir, method, seed, profile, model_name, eval_only=True)
+    samples = eval_samples_for_method(method)
     metrics = {
         "status": "eval_only_baseline",
-        "samples_per_problem": 16 if method == "top_16" else 8,
-        "metric": "avg@16" if method == "top_16" else "avg@8",
+        "samples_per_problem": samples,
+        "metric": f"avg@{samples}",
     }
     with open(out_dir / "smoke_metrics.json", "w") as f:
         json.dump(metrics, f, indent=2)
     print(f"[smoke OK] {method} seed={seed} eval-only baseline")
 
 
-def run_smoke(method: str, seed: int, profile: str):
+def run_smoke(method: str, seed: int, profile: str, model_name: str):
     if method in EVAL_ONLY_BASELINES:
-        run_smoke_eval_only(method, seed, profile)
+        run_smoke_eval_only(method, seed, profile, model_name)
         return
 
     import torch
@@ -109,35 +123,55 @@ def run_smoke(method: str, seed: int, profile: str):
     assert student_lp.grad is not None and student_lp.grad.abs().sum() > 0
     assert not torch.isnan(loss)
 
-    out_dir = PROJECT_ROOT / "outputs" / "opsd_suite" / method / f"seed{seed}" / profile
-    write_run_metadata(out_dir, method, seed, profile)
+    out_dir = PROJECT_ROOT / suite_run_dir(method, seed, model_name) / profile
+    write_run_metadata(out_dir, method, seed, profile, model_name)
     with open(out_dir / "smoke_metrics.json", "w") as f:
         json.dump(metrics, f, indent=2)
     print(f"[smoke OK] {method} seed={seed} loss={loss.item():.4f}")
 
 
-def run_eval_only(method: str, seed: int, profile: str):
+def run_eval_only(method: str, seed: int, profile: str, model_name: str):
     """Eval-only baseline: skip training, write metadata for eval stage."""
-    out_dir = PROJECT_ROOT / "outputs" / "opsd_suite" / method / f"seed{seed}"
-    write_run_metadata(out_dir, method, seed, profile, eval_only=True)
-    print(f"[eval-only] {method} seed={seed} — no training, run eval.py for avg@16")
+    out_dir = PROJECT_ROOT / suite_run_dir(method, seed, model_name)
+    write_run_metadata(out_dir, method, seed, profile, model_name, eval_only=True)
+    print(f"[eval-only] {method} seed={seed} model={model_name} — no training")
 
 
-def run_train(method: str, seed: int, profile: str, extra_args: list[str]):
+def screen_overrides(model_name: str, seed: int, profile: str) -> list[str]:
+    """Unified, not-too-short screen/full defaults shared by all methods."""
+    if profile in ("smoke", "debug"):
+        return [
+            f"model.name_or_path={SMOKE_MODEL}",
+            f"suite.seed={seed}",
+            "training.total_training_steps=5",
+        ]
+    return [
+        f"model.name_or_path={model_name}",
+        f"suite.seed={seed}",
+        f"training.total_training_steps={SCREEN_TRAIN_STEPS}",
+        f"training.train_batch_size={SCREEN_TRAIN_BATCH_SIZE}",
+        f"training.lr={SCREEN_LR}",
+        f"rollout.temperature={SCREEN_TEMPERATURE}",
+        f"rollout.top_p={SCREEN_TOP_P}",
+        f"rollout.max_new_tokens={SCREEN_MAX_NEW_TOKENS}",
+        f"rollout.group_size={SCREEN_GROUP_SIZE}",
+        f"eval.temperature={SCREEN_TEMPERATURE}",
+        f"eval.top_p={SCREEN_TOP_P}",
+        f"eval.max_new_tokens={SCREEN_MAX_NEW_TOKENS}",
+        f"eval.samples_per_problem={eval_samples_for_method('opsd')}",
+    ]
+
+
+def run_train(method: str, seed: int, profile: str, model_name: str, extra_args: list[str]):
     cfg = resolve_config(method)
-    out_dir = PROJECT_ROOT / "outputs" / "opsd_suite" / method / f"seed{seed}"
-    write_run_metadata(out_dir, method, seed, profile)
-
-    model_override = "Qwen/Qwen3-0.6B-Base" if profile in ("smoke", "debug") else "Qwen/Qwen3-4B-Base"
-    steps = 5 if profile in ("smoke", "debug") else 500
+    out_dir = PROJECT_ROOT / suite_run_dir(method, seed, model_name)
+    write_run_metadata(out_dir, method, seed, profile, model_name)
 
     cmd = [
         sys.executable, str(PROJECT_ROOT / "scripts" / "run_easyopd.py"),
         "--method", method,
         "--config", str(cfg),
-        f"model.name_or_path={model_override}",
-        f"suite.seed={seed}",
-        f"training.total_training_steps={steps}",
+        *screen_overrides(model_name, seed, profile),
         f"logging.output_root={out_dir}",
     ] + extra_args
 
@@ -153,6 +187,8 @@ def main():
     parser = argparse.ArgumentParser(description="OPSD Suite unified runner")
     parser.add_argument("--list-methods", action="store_true")
     parser.add_argument("--method", type=str, help="Method name")
+    parser.add_argument("--model_name", "--model-name", dest="model_name", default=None,
+                        help="HF id or local path (default: Qwen/Qwen3-4B-Instruct-2507)")
     parser.add_argument("--profile", default="screen", choices=["smoke", "debug", "screen", "full"])
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--audit-gradients", action="store_true")
@@ -170,20 +206,22 @@ def main():
     if args.method not in ALL_METHODS:
         parser.error(f"Unknown method: {args.method}")
 
+    model_name = resolve_model_path(args.model_name or DEFAULT_SCREEN_MODEL)
+
     if args.profile == "smoke" or args.audit_gradients:
-        run_smoke(args.method, args.seed, args.profile)
+        run_smoke(args.method, args.seed, args.profile, model_name)
         return
 
     if args.dry_run:
         cfg = resolve_config(args.method)
-        print(f"Dry run OK: method={args.method} config={cfg}")
+        print(f"Dry run OK: method={args.method} model={model_name} config={cfg}")
         return
 
     if args.method in EVAL_ONLY_BASELINES:
-        run_eval_only(args.method, args.seed, args.profile)
+        run_eval_only(args.method, args.seed, args.profile, model_name)
         return
 
-    run_train(args.method, args.seed, args.profile, args.overrides)
+    run_train(args.method, args.seed, args.profile, model_name, args.overrides)
 
 
 if __name__ == "__main__":

@@ -192,7 +192,7 @@ PACED 只需要根据 student empirical pass rate 对 problem-level distillation
 主实验统一使用：
 
 ```text
-Qwen/Qwen3-4B-Base
+Qwen/Qwen3-4B-Instruct-2507
 ```
 
 所有方法从完全相同的 initial checkpoint 启动。
@@ -363,7 +363,7 @@ python scripts/opsd_suite/build_privileged_signals.py \
 默认优先：
 
 ```text
-同一个 Qwen3-4B 初始 checkpoint
+同一个 Qwen3-4B-Instruct-2507 初始 checkpoint
 ```
 
 如果 4B 无法稳定生成结构化 card，可允许统一使用一个固定的 Qwen3-8B-Instruct extractor，但：
@@ -574,7 +574,7 @@ frozen initial checkpoint
 即：
 
 ```text
-Qwen3-4B-Base initial policy
+Qwen3-4B-Instruct-2507 initial policy
 ```
 
 student 从同一个 checkpoint 初始化。
@@ -1266,7 +1266,7 @@ pi_student
 其中：
 
 ```text
-pi_ref = frozen initial Qwen3-4B-Base
+pi_ref = frozen initial Qwen3-4B-Instruct-2507
 ```
 
 概念上先构造 teacher/reference 的 interpolated target distribution，再使用论文定义的 Rényi-family projection 将 student 投影到该 target。
@@ -1438,7 +1438,7 @@ suite:
   phase: screen
 
 model:
-  name_or_path: Qwen/Qwen3-4B-Base
+  name_or_path: Qwen/Qwen3-4B-Instruct-2507
 
 data:
   dataset: Ashkchamp/Openthoughts_math_filtered_30K
@@ -1733,7 +1733,7 @@ grpo
 
 ### `base`
 
-完全不训练的 Qwen3-4B-Base。
+完全不训练的 Qwen3-4B-Instruct-2507。
 
 ### `sft`
 
@@ -1784,7 +1784,7 @@ final/
   "paper": "...",
   "arxiv": "2608.09826",
   "seed": 42,
-  "base_model": "Qwen/Qwen3-4B-Base",
+  "base_model": "Qwen/Qwen3-4B-Instruct-2507",
   "dataset_hash": "...",
   "train_ids_hash": "...",
   "git_commit": "...",

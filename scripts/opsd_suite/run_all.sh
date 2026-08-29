@@ -15,6 +15,7 @@ PYTHON="${PYTHON:-python3}"
 
 PROFILE="${PROFILE:-screen}"
 SEEDS="${SEEDS:-42,43,44}"
+MODEL_NAME="${MODEL_NAME:-Qwen/Qwen3-4B-Instruct-2507}"
 BASELINES="${BASELINES:-top_16}"
 METHODS="${METHODS:-opsd,opcd,sdpo,skill_sd,ophsd,ps_opsd,u_opsd,sds,sr_opsd,skald}"
 
@@ -22,21 +23,21 @@ IFS=',' read -ra SEED_ARR <<< "${SEEDS}"
 IFS=',' read -ra BASELINE_ARR <<< "${BASELINES}"
 IFS=',' read -ra METHOD_ARR <<< "${METHODS}"
 
-echo "=== OPSD Suite run_all: profile=${PROFILE} seeds=${SEEDS} ==="
+echo "=== OPSD Suite run_all: profile=${PROFILE} seeds=${SEEDS} model=${MODEL_NAME} ==="
 
 for baseline in "${BASELINE_ARR[@]}"; do
   for seed in "${SEED_ARR[@]}"; do
     echo "--- baseline ${baseline} seed=${seed} (eval-only) ---"
-    "${PYTHON}" scripts/opsd_suite/run.py --method "${baseline}" --profile "${PROFILE}" --seed "${seed}" "$@"
-    "${PYTHON}" scripts/opsd_suite/eval.py --method "${baseline}" --seed "${seed}"
+    "${PYTHON}" scripts/opsd_suite/run.py --method "${baseline}" --model_name "${MODEL_NAME}" --profile "${PROFILE}" --seed "${seed}" "$@"
+    "${PYTHON}" scripts/opsd_suite/eval.py --method "${baseline}" --model_name "${MODEL_NAME}" --seed "${seed}"
   done
 done
 
 for method in "${METHOD_ARR[@]}"; do
   for seed in "${SEED_ARR[@]}"; do
     echo "--- ${method} seed=${seed} ---"
-    "${PYTHON}" scripts/opsd_suite/run.py --method "${method}" --profile "${PROFILE}" --seed "${seed}" "$@"
-    "${PYTHON}" scripts/opsd_suite/eval.py --method "${method}" --seed "${seed}"
+    "${PYTHON}" scripts/opsd_suite/run.py --method "${method}" --model_name "${MODEL_NAME}" --profile "${PROFILE}" --seed "${seed}" "$@"
+    "${PYTHON}" scripts/opsd_suite/eval.py --method "${method}" --model_name "${MODEL_NAME}" --seed "${seed}"
   done
 done
 

@@ -23,7 +23,7 @@
 
 | Registry | 说明 |
 |---|---|
-| `top_16` | 未训练的 Qwen3-4B-Base，每题采样 16 次，报告 avg@16（OPSD 论文评测协议） |
+| `top_16` | 未做 OPSD 训练的 Qwen3-4B-Instruct-2507，每题采样 16 次，报告 avg@16（OPSD 论文评测协议） |
 
 ---
 
@@ -92,34 +92,54 @@ bash scripts/opsd_suite/smoke_all.sh
 
 ---
 
-## 4. 单方法训练
+## 4. 单方法 × 3 seed（推荐入口）
+
+只需改 `--method` 和 `--model_name`。脚本会**依次**跑 seed 42 → 43 → 44（每个 seed 先训练/或 skip、再评测），最后输出三次结果的 **mean ± std**。
 
 ```bash
-# Screen profile（Qwen3-4B-Base，默认）
-python scripts/opsd_suite/run.py --method opsd --profile screen --seed 42
+# eval-only baseline（avg@16）
+bash scripts/opsd_suite/run_method.sh --method top_16 --model_name Qwen/Qwen3-4B-Instruct-2507
 
-# Smoke profile（Qwen3-0.6B-Base，5 steps）
+# 任一 OPSD 方法（avg@8）
+bash scripts/opsd_suite/run_method.sh --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507
+```
+
+统一 screen 默认（所有方法对齐，不是 smoke 短跑）：
+
+| 项 | 值 |
+|---|---|
+| seeds | 42, 43, 44 |
+| steps | 500 |
+| train_batch_size | 64 |
+| lr | 5e-7 |
+| group_size | 8 |
+| temperature / top_p | 0.7 / 0.95 |
+| max_new_tokens（train + eval） | 4096 |
+| eval samples | `top_16` → 16，其余方法 → 8 |
+
+输出目录：`outputs/opsd_suite/<method>/<model_slug>/seed{42,43,44}/`，三次汇总在同级 `summary.json`。
+
+单 seed / 覆盖超参仍可用：
+
+```bash
+python scripts/opsd_suite/run.py --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507 --profile screen --seed 42
 python scripts/opsd_suite/run.py --method skald --profile smoke --seed 42
-
-# 覆盖超参
 python scripts/opsd_suite/run.py --method sr_opsd --profile screen --seed 42 \
-  training.lr=1e-6 rollout.group_size=8
+  training.lr=1e-6
 ```
 
 ### 可修改参数
 
 | 参数 | 位置 | 说明 |
 |---|---|---|
-| `PROFILE` | `run_all.sh` 环境变量 | `smoke` / `debug` / `screen` / `full` |
-| `SEEDS` | `run_all.sh` 环境变量 | 逗号分隔，默认 `42,43,44` |
+| `--method` | `run_method.sh` | 方法名 |
+| `--model_name` | `run_method.sh` | HF id 或本地路径 |
+| `SEEDS` | 环境变量 | 逗号分隔，默认 `42,43,44` |
+| `PROFILE` | 环境变量 | `smoke` / `debug` / `screen` / `full` |
 | `BASELINES` | `run_all.sh` 环境变量 | 评测基线，默认 `top_16` |
 | `METHODS` | `run_all.sh` 环境变量 | OPSD 方法列表 |
-| `--method` | CLI | 单方法名称 |
-| `--seed` | CLI | 随机种子 |
-| `--profile` | CLI | 训练规模 profile |
-| `model.name_or_path` | YAML override | 基座模型 |
-| `training.total_training_steps` | YAML override | 训练步数 |
-| `rollout.group_size` | YAML override | on-policy group 大小 |
+| `--seed` | `run.py` CLI | 单 seed |
+| `--profile` | `run.py` CLI | 训练规模 profile |
 | `sr_opsd.lambda_mix` | method YAML | SR-OPSD 插值系数 |
 | `skald.initial_tilt` | method YAML | SKALD tilt 退火 |
 
@@ -153,7 +173,8 @@ SEEDS=42 bash scripts/opsd_suite/run_all.sh
 ## 6. 评测与结果聚合
 
 ```bash
-python scripts/opsd_suite/eval.py --method opsd --seed 42
+python scripts/opsd_suite/eval.py --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507 --seed 42
+python scripts/opsd_suite/summarize_method.py --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507
 python scripts/opsd_suite/aggregate_results.py --root outputs/opsd_suite --seeds 42,43,44
 ```
 
@@ -169,9 +190,9 @@ pytest -q tests/opsd_suite
 
 ## 8. 统一 Setting 复现结果
 
-**Setting**：Qwen3-4B-Base · 10K prompts (seed=42 split) · 统一 rollout/eval · seeds 42/43/44 均值
+**Setting**：Qwen3-4B-Instruct-2507 · 10K prompts (seed=42 split) · 统一 rollout/eval · seeds 42/43/44 均值
 
-**Benchmark**：AIME24 · AIME25 · HMMT25 · MATH-500 · AMC23 · pass@1 (%)
+**Benchmark**：AIME24 · AIME25 · HMMT25 · MATH-500 · AMC23 · pass@1 (%)；`top_16` 为 avg@16
 
 **状态**：全部待测（尚无正式 benchmark 评测结果）
 
@@ -206,7 +227,7 @@ easyopd/methods/
   self_distill_common/      # 共享抽象
   opsd/ opcd/ sdpo/ ...     # 10 方法 + top_16 baseline
 easyopd/config/opsd_suite/  # 每方法 YAML
-scripts/opsd_suite/         # 数据、训练、评测脚本
+scripts/opsd_suite/         # 数据、训练、评测脚本（run_method.sh 为单方法 3-seed 入口）
 tests/opsd_suite/           # 单元测试
 ```
 

@@ -11,7 +11,7 @@ export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-4}"
 export VLLM_USE_V1=0
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 
-MODEL="${MODEL:-/data/szj/models/Qwen/Qwen3-4B}"
+MODEL="${MODEL:-Qwen/Qwen3-4B-Instruct-2507}"
 OUT="${OUT:-outputs/opsd_suite/top_16/seed42/eval_metrics.json}"
 GPU_UTIL="${GPU_MEMORY_UTILIZATION:-0.85}"
 PYTHON="${PYTHON:-/data/ppnm/miniconda3/envs/bishop/bin/python}"

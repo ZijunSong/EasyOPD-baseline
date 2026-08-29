@@ -6,7 +6,7 @@ from easyopd.registry import register_method
 
 @register_method("top_16", loss_mode_aliases=("top-16",))
 class Top16Baseline:
-    """Eval-only baseline: Qwen3-4B-Base avg@16 (no OPSD training)."""
+    """Eval-only baseline: Qwen3-4B-Instruct-2507 avg@16 (no OPSD training)."""
 
     name = "top_16"
     description = "Untrained base model baseline with 16 samples per problem (avg@16)"

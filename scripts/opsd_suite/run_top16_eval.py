@@ -26,8 +26,17 @@ _math_mod = importlib.util.module_from_spec(_math_spec)
 _math_spec.loader.exec_module(_math_mod)
 math_compute_score = _math_mod.compute_score
 
+from easyopd.opsd_suite.methods import (
+    DEFAULT_SCREEN_MODEL,
+    SCREEN_MAX_MODEL_LEN,
+    SCREEN_MAX_NEW_TOKENS,
+    SCREEN_TEMPERATURE,
+    SCREEN_TOP_P,
+    eval_samples_for_method,
+    suite_run_dir,
+)
+
 BENCHMARKS = ["aime24", "aime25", "hmmt25", "math500", "amc23"]
-DEFAULT_MODEL = "/data/szj/models/Qwen/Qwen3-4B"
 
 
 def score_response(response: str, ground_truth: str) -> float:
@@ -49,6 +58,7 @@ def evaluate_benchmark_vllm(
     temperature: float,
     top_p: float,
     batch_size: int,
+    seed: int | None = None,
 ) -> dict:
     from vllm import SamplingParams
     from tqdm import tqdm
@@ -57,12 +67,15 @@ def evaluate_benchmark_vllm(
     prompts = [build_prompt(r["problem"]) for r in rows]
     answers = [r["answer"] for r in rows]
 
-    sampling_params = SamplingParams(
+    sampling_kwargs = dict(
         n=n_samples,
         temperature=temperature,
         top_p=top_p,
         max_tokens=max_tokens,
     )
+    if seed is not None:
+        sampling_kwargs["seed"] = seed
+    sampling_params = SamplingParams(**sampling_kwargs)
 
     per_problem_acc: list[float] = []
     total_tokens = 0
@@ -96,12 +109,12 @@ def evaluate_benchmark_vllm(
     }
 
 
-def load_vllm_engine(model_path: str, max_model_len: int, gpu_memory_utilization: float):
+def load_vllm_engine(model_path: str, max_model_len: int, gpu_memory_utilization: float, seed: int = 42):
     os.environ.setdefault("VLLM_USE_V1", "0")
     os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
     from vllm import LLM
 
-    print(f"Loading vLLM engine: {model_path} (max_model_len={max_model_len})")
+    print(f"Loading vLLM engine: {model_path} (max_model_len={max_model_len}, seed={seed})")
     return LLM(
         model=model_path,
         trust_remote_code=True,
@@ -109,46 +122,41 @@ def load_vllm_engine(model_path: str, max_model_len: int, gpu_memory_utilization
         gpu_memory_utilization=gpu_memory_utilization,
         max_model_len=max_model_len,
         tensor_parallel_size=1,
+        seed=seed,
     )
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--benchmarks", default=",".join(BENCHMARKS))
-    parser.add_argument("--n-samples", type=int, default=16)
-    parser.add_argument(
-        "--max-new-tokens",
-        type=int,
-        default=4096,
-        help="Max new tokens per sample",
-    )
-    parser.add_argument("--max-model-len", type=int, default=8192)
-    parser.add_argument("--temperature", type=float, default=0.7)
-    parser.add_argument("--top-p", type=float, default=0.95)
-    parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--gpu-memory-utilization", type=float, default=0.85)
-    parser.add_argument("--backend", choices=["vllm"], default="vllm")
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output", default="outputs/opsd_suite/top_16/seed42/eval_metrics.json")
-    parser.add_argument("--no-merge-prior", action="store_true")
-    args = parser.parse_args()
+def run_eval(
+    *,
+    method: str,
+    model: str,
+    seed: int,
+    n_samples: int,
+    output: Path,
+    benchmarks: list[str] | None = None,
+    max_new_tokens: int = SCREEN_MAX_NEW_TOKENS,
+    max_model_len: int = SCREEN_MAX_MODEL_LEN,
+    temperature: float = SCREEN_TEMPERATURE,
+    top_p: float = SCREEN_TOP_P,
+    batch_size: int = 32,
+    gpu_memory_utilization: float = 0.85,
+    no_merge_prior: bool = False,
+) -> dict:
+    benches = benchmarks or list(BENCHMARKS)
+    max_tokens = resolve_max_tokens(max_new_tokens, max_model_len)
+    print(f"method={method} model={model} seed={seed} avg@{n_samples} max_tokens={max_tokens}")
 
-    max_tokens = resolve_max_tokens(args.max_new_tokens, args.max_model_len)
-    print(f"backend={args.backend} batch_size={args.batch_size} max_tokens={max_tokens}")
-
-    llm = load_vllm_engine(args.model, args.max_model_len, args.gpu_memory_utilization)
+    llm = load_vllm_engine(model, max_model_len, gpu_memory_utilization, seed=seed)
 
     results: dict[str, float | None] = {}
     bench_meta: dict[str, dict] = {}
     start = time.time()
 
-    out_path = Path(args.output)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
 
-    if out_path.exists() and not args.no_merge_prior:
+    if output.exists() and not no_merge_prior:
         try:
-            with open(out_path) as f:
+            with open(output) as f:
                 prior = json.load(f)
             for bench in BENCHMARKS:
                 if prior.get(bench) is not None:
@@ -161,17 +169,17 @@ def main():
         except Exception:
             pass
 
-    for bench in [b.strip() for b in args.benchmarks.split(",")]:
-        print(f"\n=== Evaluating {bench} (avg@{args.n_samples}, vLLM) ===")
+    for bench in benches:
+        print(f"\n=== Evaluating {bench} (avg@{n_samples}, vLLM, seed={seed}) ===")
         try:
             res = evaluate_benchmark_vllm(
-                llm, bench, args.n_samples, max_tokens,
-                args.temperature, args.top_p, args.batch_size,
+                llm, bench, n_samples, max_tokens,
+                temperature, top_p, batch_size, seed=seed,
             )
             results[bench] = res["accuracy"]
             bench_meta[bench] = {"avg_tokens": res["avg_tokens"], "n_problems": res["n_problems"]}
             print(f"{bench}: {res['accuracy']:.2f}% avg_tokens={res['avg_tokens']:.0f}")
-            with open(out_path.parent / f"{bench}_partial.json", "w") as f:
+            with open(output.parent / f"{bench}_partial.json", "w") as f:
                 json.dump(res, f, indent=2)
         except Exception as e:
             print(f"{bench} FAILED: {e}")
@@ -193,18 +201,18 @@ def main():
 
     completed_benches = [b for b in BENCHMARKS if results.get(b) is not None]
     out = {
-        "method": "top_16",
+        "method": method,
         "status": "completed" if len(completed_benches) == len(BENCHMARKS) else "partial",
-        "seed": args.seed,
-        "metric": f"avg@{args.n_samples}",
-        "backend": args.backend,
-        "model": args.model,
-        "samples_per_problem": args.n_samples,
-        "temperature": args.temperature,
-        "top_p": args.top_p,
+        "seed": seed,
+        "metric": f"avg@{n_samples}",
+        "backend": "vllm",
+        "model": model,
+        "samples_per_problem": n_samples,
+        "temperature": temperature,
+        "top_p": top_p,
         "max_new_tokens": max_tokens,
-        "max_model_len": args.max_model_len,
-        "batch_size": args.batch_size,
+        "max_model_len": max_model_len,
+        "batch_size": batch_size,
         "wall_time_s": time.time() - start,
         "aime24": results.get("aime24"),
         "aime25": results.get("aime25"),
@@ -220,11 +228,57 @@ def main():
             out[f"{bench}_avg_tokens"] = meta["avg_tokens"]
             out[f"{bench}_n_problems"] = meta["n_problems"]
 
-    with open(out_path, "w") as f:
+    with open(output, "w") as f:
         json.dump(out, f, indent=2)
 
-    print(f"\nSaved -> {out_path}")
+    print(f"\nSaved -> {output}")
     print(f"macro_avg={macro_avg:.2f}%")
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--method", default="top_16")
+    parser.add_argument("--model", default=DEFAULT_SCREEN_MODEL)
+    parser.add_argument("--benchmarks", default=",".join(BENCHMARKS))
+    parser.add_argument("--n-samples", type=int, default=None)
+    parser.add_argument(
+        "--max-new-tokens",
+        type=int,
+        default=SCREEN_MAX_NEW_TOKENS,
+        help="Max new tokens per sample",
+    )
+    parser.add_argument("--max-model-len", type=int, default=SCREEN_MAX_MODEL_LEN)
+    parser.add_argument("--temperature", type=float, default=SCREEN_TEMPERATURE)
+    parser.add_argument("--top-p", type=float, default=SCREEN_TOP_P)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--gpu-memory-utilization", type=float, default=0.85)
+    parser.add_argument("--backend", choices=["vllm"], default="vllm")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output", default=None)
+    parser.add_argument("--no-merge-prior", action="store_true")
+    args = parser.parse_args()
+
+    n_samples = args.n_samples if args.n_samples is not None else eval_samples_for_method(args.method)
+    out_path = Path(
+        args.output
+        or str(suite_run_dir(args.method, args.seed, args.model) / "eval_metrics.json")
+    )
+    run_eval(
+        method=args.method,
+        model=args.model,
+        seed=args.seed,
+        n_samples=n_samples,
+        output=out_path,
+        benchmarks=[b.strip() for b in args.benchmarks.split(",") if b.strip()],
+        max_new_tokens=args.max_new_tokens,
+        max_model_len=args.max_model_len,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        batch_size=args.batch_size,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+        no_merge_prior=args.no_merge_prior,
+    )
 
 
 if __name__ == "__main__":

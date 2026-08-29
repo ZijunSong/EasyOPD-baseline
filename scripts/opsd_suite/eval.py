@@ -1,13 +1,30 @@
 #!/usr/bin/env python3
-"""Evaluate opsd_suite checkpoints on math benchmarks."""
+"""Evaluate opsd_suite checkpoints / base models on math benchmarks."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
-from easyopd.opsd_suite.methods import ALL_METHODS, EVAL_ONLY_BASELINES
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from easyopd.opsd_suite.methods import (
+    ALL_METHODS,
+    DEFAULT_SCREEN_MODEL,
+    EVAL_ONLY_BASELINES,
+    SCREEN_MAX_MODEL_LEN,
+    SCREEN_MAX_NEW_TOKENS,
+    SCREEN_TEMPERATURE,
+    SCREEN_TOP_P,
+    eval_samples_for_method,
+    resolve_model_path,
+    suite_run_dir,
+)
 
 BENCHMARKS = ["aime24", "aime25", "hmmt25", "math500", "amc23"]
 PENDING = "待测"
@@ -33,14 +50,18 @@ def pending_scores(
     return row
 
 
-def find_checkpoint(method: str, seed: int, checkpoint: str | None) -> Path | None:
+def find_checkpoint(
+    method: str,
+    seed: int,
+    model_name: str,
+    checkpoint: str | None,
+) -> Path | None:
     if method in EVAL_ONLY_BASELINES:
-        # Eval-only baselines use the base model path from config, not a trained ckpt
         return None
     if checkpoint:
         p = Path(checkpoint)
         return p if p.exists() else None
-    base = Path(f"outputs/opsd_suite/{method}/seed{seed}")
+    base = suite_run_dir(method, seed, model_name)
     for candidate in [
         base / "final",
         base / "checkpoint",
@@ -51,88 +72,81 @@ def find_checkpoint(method: str, seed: int, checkpoint: str | None) -> Path | No
     return None
 
 
-def run_benchmark_eval(
-    checkpoint: Path | None,
+def resolve_eval_model(
     method: str,
     seed: int,
-    samples_per_problem: int,
-) -> dict:
-    """Run real benchmark evaluation.
-
-    TODO: wire to verl / math benchmark eval scripts when training completes.
-    """
-    ckpt_desc = str(checkpoint) if checkpoint else "base model (no training)"
-    raise NotImplementedError(
-        f"Real benchmark eval not yet run for {method} seed={seed} "
-        f"({samples_per_problem} samples/problem) at {ckpt_desc}."
+    model_name: str,
+    checkpoint: str | None,
+) -> str:
+    if method in EVAL_ONLY_BASELINES:
+        return resolve_model_path(model_name)
+    ckpt = find_checkpoint(method, seed, model_name, checkpoint)
+    if ckpt is not None:
+        return str(ckpt)
+    raise FileNotFoundError(
+        f"No trained checkpoint for {method} seed={seed} model={model_name}. "
+        "Train first, or pass --checkpoint / use --method top_16."
     )
-
-
-def eval_samples_for_method(method: str) -> int:
-    if method == "top_16":
-        return 16
-    return 8
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--method", required=True)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--model_name", "--model-name", "--model", dest="model_name", default=None)
     parser.add_argument("--checkpoint", default=None)
     parser.add_argument("--output", default=None)
+    parser.add_argument("--benchmarks", default=",".join(BENCHMARKS))
+    parser.add_argument("--n-samples", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--gpu-memory-utilization", type=float, default=0.85)
     args = parser.parse_args()
 
     if args.method not in ALL_METHODS:
         raise ValueError(f"Unknown method: {args.method}")
 
-    samples = eval_samples_for_method(args.method)
-    metric = f"avg@{samples}"
-
+    model_name = args.model_name or DEFAULT_SCREEN_MODEL
+    samples = args.n_samples if args.n_samples is not None else eval_samples_for_method(args.method)
     out_path = Path(
-        args.output or f"outputs/opsd_suite/{args.method}/seed{args.seed}/eval_metrics.json"
+        args.output
+        or str(suite_run_dir(args.method, args.seed, model_name) / "eval_metrics.json")
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    ckpt = find_checkpoint(args.method, args.seed, args.checkpoint)
+    eval_model = resolve_eval_model(args.method, args.seed, model_name, args.checkpoint)
+    cmd = [
+        sys.executable,
+        str(PROJECT_ROOT / "scripts" / "opsd_suite" / "run_top16_eval.py"),
+        "--method", args.method,
+        "--model", eval_model,
+        "--seed", str(args.seed),
+        "--n-samples", str(samples),
+        "--benchmarks", args.benchmarks,
+        "--max-new-tokens", str(SCREEN_MAX_NEW_TOKENS),
+        "--max-model-len", str(SCREEN_MAX_MODEL_LEN),
+        "--temperature", str(SCREEN_TEMPERATURE),
+        "--top-p", str(SCREEN_TOP_P),
+        "--batch-size", str(args.batch_size),
+        "--gpu-memory-utilization", str(args.gpu_memory_utilization),
+        "--output", str(out_path),
+        "--no-merge-prior",
+    ]
+    print("Eval:", " ".join(cmd))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{PROJECT_ROOT}:{env.get('PYTHONPATH', '')}"
+    result = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env)
+    if result.returncode != 0:
+        scores = pending_scores(
+            args.method,
+            args.seed,
+            f"eval process exited {result.returncode}",
+            extra={"model": eval_model, "samples_per_problem": samples},
+        )
+        with open(out_path, "w") as f:
+            json.dump(scores, f, indent=2, ensure_ascii=False)
+        sys.exit(result.returncode)
 
-    if args.method in EVAL_ONLY_BASELINES:
-        try:
-            scores = run_benchmark_eval(None, args.method, args.seed, samples)
-            scores["status"] = "completed"
-        except NotImplementedError as e:
-            scores = pending_scores(
-                args.method,
-                args.seed,
-                str(e),
-                extra={
-                    "eval_only": True,
-                    "samples_per_problem": samples,
-                    "metric": metric,
-                    "checkpoint": "Qwen/Qwen3-4B-Base",
-                },
-            )
-    elif ckpt is None:
-        scores = pending_scores(args.method, args.seed, "no checkpoint found")
-    else:
-        try:
-            scores = run_benchmark_eval(ckpt, args.method, args.seed, samples)
-            scores["status"] = "completed"
-            scores["seed"] = args.seed
-        except NotImplementedError as e:
-            scores = pending_scores(args.method, args.seed, str(e))
-
-    scores.setdefault("seed", args.seed)
-    scores.setdefault("samples_per_problem", samples)
-    scores.setdefault("metric", metric)
-
-    with open(out_path, "w") as f:
-        json.dump(scores, f, indent=2, ensure_ascii=False)
-
-    status = scores.get("status", "pending")
-    if status == "pending":
-        print(f"Eval {args.method} seed={args.seed}: {PENDING} ({scores.get('reason', '')})")
-    else:
-        print(f"Eval {args.method} seed={args.seed}: macro_avg={scores.get('macro_avg')}")
+    print(f"Eval {args.method} seed={args.seed} model={eval_model} -> {out_path}")
 
 
 if __name__ == "__main__":

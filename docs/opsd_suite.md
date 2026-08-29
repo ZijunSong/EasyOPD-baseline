@@ -14,7 +14,9 @@ python scripts/opsd_suite/build_privileged_signals.py
 
 bash scripts/opsd_suite/smoke_all.sh
 python scripts/opsd_suite/run.py --method opsd --profile screen --seed 42
+bash scripts/opsd_suite/run_method.sh --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507
 bash scripts/opsd_suite/run_all.sh --profile screen --seed 42
+python scripts/opsd_suite/summarize_method.py --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507
 python scripts/opsd_suite/aggregate_results.py --root outputs/opsd_suite
 ```
 

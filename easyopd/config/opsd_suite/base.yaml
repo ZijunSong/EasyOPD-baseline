@@ -1,5 +1,5 @@
 # OPSD Suite unified base config
-# Qwen3-4B-Base, 10K prompts, unified rollout settings
+# Qwen3-4B-Instruct-2507, 10K prompts, unified rollout settings
 
 suite:
   seed: 42
@@ -20,7 +20,7 @@ method:
   name: opsd_suite_base
 
 model:
-  name_or_path: Qwen/Qwen3-4B-Base
+  name_or_path: Qwen/Qwen3-4B-Instruct-2507
   smoke_model: Qwen/Qwen3-0.6B-Base
 
 data:
@@ -33,7 +33,7 @@ data:
 rollout:
   temperature: 0.7
   top_p: 0.95
-  max_new_tokens: 2048
+  max_new_tokens: 4096
   group_size: 8
 
 training:

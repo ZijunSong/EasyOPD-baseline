@@ -1,4 +1,4 @@
-# Top-16 baseline: untrained Qwen3-4B-Base, avg@16 eval (OPSD paper protocol)
+# Top-16 baseline: untrained Qwen3-4B-Instruct-2507, avg@16 eval (OPSD paper protocol)
 extends: base.yaml
 
 method:

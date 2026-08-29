@@ -7,17 +7,28 @@ import argparse
 import json
 from pathlib import Path
 
-from easyopd.opsd_suite.methods import ALL_METHODS, BASELINE_METHODS, SUITE_METHODS
+from easyopd.opsd_suite.methods import (
+    ALL_METHODS,
+    BASELINE_METHODS,
+    DEFAULT_SCREEN_MODEL,
+    SUITE_METHODS,
+    suite_run_dir,
+)
 
 BENCHMARKS = ["aime24", "aime25", "hmmt25", "math500", "amc23"]
 PENDING = "待测"
 COLS = BENCHMARKS + ["macro_avg", "avg_tokens"]
 
 
-def load_eval(root: Path, method: str, seed: int) -> dict | None:
-    p = root / method / f"seed{seed}" / "eval_metrics.json"
+def load_eval(root: Path, method: str, seed: int, model_name: str) -> dict | None:
+    p = suite_run_dir(method, seed, model_name, root) / "eval_metrics.json"
     if p.exists():
         with open(p) as f:
+            return json.load(f)
+    # backward compat: outputs/opsd_suite/{method}/seed{seed}/
+    legacy = root / method / f"seed{seed}" / "eval_metrics.json"
+    if legacy.exists():
+        with open(legacy) as f:
             return json.load(f)
     return None
 
@@ -54,6 +65,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default="outputs/opsd_suite")
     parser.add_argument("--seeds", default="42,43,44")
+    parser.add_argument("--model_name", "--model-name", dest="model_name", default=DEFAULT_SCREEN_MODEL)
     parser.add_argument("--output", default="outputs/opsd_suite/aggregate_results.json")
     args = parser.parse_args()
 
@@ -62,7 +74,7 @@ def main():
 
     table = []
     for method in ALL_METHODS:
-        seed_scores = [load_eval(root, method, seed) for seed in seeds]
+        seed_scores = [load_eval(root, method, seed, args.model_name) for seed in seeds]
         seed_scores = [s for s in seed_scores if s is not None]
         agg = aggregate_seeds(seed_scores)
         row = {"method": method, **agg}
