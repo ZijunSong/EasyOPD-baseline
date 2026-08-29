@@ -126,6 +126,7 @@ ENV/
 
 # data
 *.parquet
+!data/opsd_suite/**/*.parquet
 
 
 # local logs

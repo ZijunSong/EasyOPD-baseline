@@ -54,6 +54,7 @@ from easyopd.methods.sdpo.core import (
     select_demonstration,
     sequence_rewards,
 )
+from easyopd.opsd_suite.train_entry import opsd_suite_train
 from easyopd.registry import register_method
 
 from .hooks import SDPOLossHook, SDPOTeacherSidecarHook  # noqa: F401
@@ -100,3 +101,4 @@ class SDPOMethod:
         "verl/trainer/ppo/rollout_corr_helper.py",  # rollout-correction IS weights
         "verl/workers/config/actor.py",          # SelfDistillationConfig (shared; SDPO fields)
     ]
+    train = classmethod(opsd_suite_train)

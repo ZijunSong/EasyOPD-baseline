@@ -229,7 +229,10 @@ class DataProvider:
 
     def __init__(self, cache_dir: Optional[str] = None):
         self.cache_dir = Path(cache_dir or _DEFAULT_CACHE_DIR)
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            logger.debug("Could not create data cache dir %s; continuing.", self.cache_dir)
 
     def resolve_data_config(self, config: dict[str, Any]) -> dict[str, Any]:
         """Resolve dataset references in config to local Parquet file paths.
@@ -252,6 +255,11 @@ class DataProvider:
         train_files = data_config.get("train_files", [])
         if train_files and self._all_files_exist(train_files):
             logger.info("Data files already exist locally, skipping download.")
+            return config
+
+        # OPSD suite converts local train_parquet / train_with_pi itself.
+        if data_config.get("train_parquet") or data_config.get("train_with_pi") or config.get("suite"):
+            logger.info("OPSD-suite local parquet configured; skipping HuggingFace auto-download.")
             return config
 
         # Check if a HuggingFace dataset is specified

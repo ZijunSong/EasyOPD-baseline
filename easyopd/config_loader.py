@@ -210,6 +210,20 @@ def list_available_configs() -> list[str]:
 
 
 def _load_yaml(path: str) -> dict[str, Any]:
+    """Load a YAML file, resolving a sibling ``extends:`` key if present."""
+    data = _read_yaml_file(path)
+    extends = data.pop("extends", None)
+    if not extends:
+        return data
+    base_path = Path(path).resolve().parent / str(extends)
+    if not base_path.exists():
+        logger.warning("extends target not found for %s: %s", path, base_path)
+        return data
+    base = _load_yaml(str(base_path))
+    return _deep_merge(base, data)
+
+
+def _read_yaml_file(path: str) -> dict[str, Any]:
     """Load a YAML file and return as dict."""
     try:
         import yaml

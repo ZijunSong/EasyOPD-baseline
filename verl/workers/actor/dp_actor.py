@@ -1404,6 +1404,47 @@ class DataParallelPPOActor(BasePPOActor):
                         micro_batch_metrics["actor/kl_loss"] = kl_loss.detach().item() * loss_scale_factor
                         micro_batch_metrics["actor/kl_coef"] = self.config.kl_loss_coef
 
+                    # ============ [EasyOPD:opsd_suite] frozen-initial self-distillation ============
+                    _opsd_suite_cfg = getattr(self.config, "opsd_suite", None)
+                    _opsd_suite_method = None
+                    if _opsd_suite_cfg is not None:
+                        _opsd_suite_method = (
+                            _opsd_suite_cfg.get("method")
+                            if hasattr(_opsd_suite_cfg, "get")
+                            else getattr(_opsd_suite_cfg, "method", None)
+                        )
+                    if (
+                        _opsd_suite_method
+                        and self._hook_dispatcher is not None
+                        and self._hook_dispatcher.enabled
+                        and self._hook_dispatcher.hooks.has_loss
+                        and "ref_log_prob" in model_inputs
+                    ):
+                        _suite_teacher = model_inputs["ref_log_prob"]
+                        _distill_loss, _distill_metrics = self._hook_dispatcher.compute_loss(
+                            student_logits=log_prob,
+                            teacher_logits=_suite_teacher,
+                            mask=response_mask,
+                            reference_log_probs=old_log_prob,
+                            canonical_log_probs=_suite_teacher,
+                            old_log_probs=old_log_prob,
+                            loss_agg_mode=loss_agg_mode,
+                        )
+                        if _distill_loss is not None:
+                            _distill_coef = float(
+                                _opsd_suite_cfg.get("distill_coef", 1.0)
+                                if hasattr(_opsd_suite_cfg, "get")
+                                else getattr(_opsd_suite_cfg, "distill_coef", 1.0)
+                            )
+                            policy_loss = policy_loss + _distill_coef * _distill_loss
+                            micro_batch_metrics[f"actor/opsd_suite/{_opsd_suite_method}_loss"] = (
+                                _distill_loss.detach().item() * loss_scale_factor
+                            )
+                            for _mk, _mv in (_distill_metrics or {}).items():
+                                if isinstance(_mv, (int, float)):
+                                    micro_batch_metrics[f"actor/opsd_suite/{_mk}"] = _mv
+                    # ============ [EasyOPD:opsd_suite] End ============
+
                     if self.config.use_dynamic_bsz:
                         # relative to the dynamic bsz
                         loss = policy_loss * loss_scale_factor

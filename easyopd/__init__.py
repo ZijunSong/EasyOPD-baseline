@@ -140,6 +140,8 @@ class EasyOPD:
         Returns:
             Merged configuration dictionary.
         """
+        from easyopd.config_loader import _deep_merge, _load_yaml
+
         config: dict[str, Any] = {}
 
         if config_path is not None:
@@ -147,28 +149,11 @@ class EasyOPD:
                 raise FileNotFoundError(
                     f"Config file not found: {config_path}"
                 )
-            try:
-                import yaml
-
-                with open(config_path, "r") as f:
-                    loaded = yaml.safe_load(f)
-                if loaded and isinstance(loaded, dict):
-                    config = loaded
-            except ImportError:
-                # Fallback: try omegaconf, then a tiny built-in YAML reader.
-                try:
-                    from omegaconf import OmegaConf
-
-                    cfg = OmegaConf.load(config_path)
-                    config = OmegaConf.to_container(cfg, resolve=True)
-                except ImportError:
-                    from easyopd.config_loader import _load_minimal_yaml
-
-                    config = _load_minimal_yaml(config_path)
+            config = _load_yaml(config_path)
 
         # Apply overrides
         if overrides:
-            config.update(overrides)
+            config = _deep_merge(config, overrides)
 
         return config
 

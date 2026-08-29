@@ -22,6 +22,15 @@ cd "${ROOT}"
 export PYTHONPATH="${ROOT}:${PYTHONPATH:-}"
 export VLLM_USE_V1="${VLLM_USE_V1:-0}"
 export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
+if [[ -z "${NGPUS_PER_NODE:-}" && -n "${CUDA_VISIBLE_DEVICES:-}" ]]; then
+  _gpu_csv="${CUDA_VISIBLE_DEVICES// /}"
+  NGPUS_PER_NODE=0
+  IFS=',' read -ra _gpu_arr <<< "${_gpu_csv}"
+  for _g in "${_gpu_arr[@]}"; do
+    [[ -n "${_g}" ]] && NGPUS_PER_NODE=$((NGPUS_PER_NODE + 1))
+  done
+  export NGPUS_PER_NODE
+fi
 
 if [ -f "/data/ppnm/miniconda3/bin/activate" ]; then
   source /data/ppnm/miniconda3/bin/activate base 2>/dev/null || true

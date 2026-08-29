@@ -148,8 +148,15 @@ class HookDispatcher:
 
         method_cls = get_method(method_name)
 
-        # Try to get hooks from the method class
-        hooks = cls._build_hooks(method_cls, config)
+        # OPSD-suite actor configs always distill per-token log-probs against
+        # the frozen-initial ref. Use the shared suite hook so original
+        # OPCD/SDPO hooks (different tensor contracts) are not selected.
+        if cls._is_opsd_suite_config(config):
+            from easyopd.opsd_suite.hooks import build_opsd_suite_hooks
+
+            hooks = build_opsd_suite_hooks(method_name)
+        else:
+            hooks = cls._build_hooks(method_cls, config)
         if method_name == "scape_component_opd":
             method_config = config
         else:
@@ -434,8 +441,16 @@ class HookDispatcher:
         try:
             from omegaconf import OmegaConf
 
-            if hasattr(config, "_metadata"):  # OmegaConf object
+            if hasattr(config, "_metadata") or hasattr(config, "get"):  # OmegaConf / dataclass
                 candidate = OmegaConf.select(config, "easyopd.method.name", default=None)
+                if not candidate:
+                    candidate = OmegaConf.select(config, "opsd_suite.method", default=None)
+                if not candidate:
+                    candidate = OmegaConf.select(
+                        config,
+                        "actor_rollout_ref.actor.opsd_suite.method",
+                        default=None,
+                    )
                 if not candidate:
                     # Fallback: check actor.policy_loss.loss_mode for legacy configs
                     candidate = OmegaConf.select(
@@ -445,6 +460,20 @@ class HookDispatcher:
                     )
         except ImportError:
             pass
+        except Exception:  # noqa: BLE001
+            pass
+
+        # Actor-local opsd_suite config (plain dict or dataclass)
+        if not candidate:
+            opsd_suite_cfg = None
+            if isinstance(config, dict):
+                opsd_suite_cfg = config.get("opsd_suite")
+            else:
+                opsd_suite_cfg = getattr(config, "opsd_suite", None)
+            if isinstance(opsd_suite_cfg, dict):
+                candidate = opsd_suite_cfg.get("method")
+            elif opsd_suite_cfg is not None:
+                candidate = getattr(opsd_suite_cfg, "method", None)
 
         # Try plain dict access
         if not candidate and isinstance(config, dict):
@@ -463,6 +492,9 @@ class HookDispatcher:
         if not candidate:
             return None
 
+        if candidate in {"vanilla", "gpg", "clip-cov", "clip_cov", "kl-cov", "kl_cov", "geo_mean"}:
+            return None
+
         # Resolve aliases through registry (no hardcoded whitelist)
         try:
             return resolve_method_name(candidate)
@@ -471,17 +503,68 @@ class HookDispatcher:
             return candidate
 
     @staticmethod
+    def _is_opsd_suite_config(config: Any) -> bool:
+        """True when actor/trainer config is an OPSD-suite launch."""
+        try:
+            from omegaconf import OmegaConf
+
+            method = OmegaConf.select(config, "opsd_suite.method", default=None)
+            if method:
+                return True
+            if OmegaConf.select(config, "easyopd.opsd_suite", default=False):
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        if isinstance(config, dict):
+            suite = config.get("opsd_suite")
+            if isinstance(suite, dict) and suite.get("method"):
+                return True
+            easyopd_cfg = config.get("easyopd") or {}
+            if isinstance(easyopd_cfg, dict) and easyopd_cfg.get("opsd_suite"):
+                return True
+        else:
+            suite = getattr(config, "opsd_suite", None)
+            if suite is not None and getattr(suite, "method", None):
+                return True
+        return False
+
+    @staticmethod
     def _extract_method_config(config: Any) -> dict:
         """Extract method-specific config section."""
         try:
             from omegaconf import OmegaConf
 
-            if hasattr(config, "_metadata"):
+            if hasattr(config, "_metadata") or hasattr(config, "get"):
+                suite_cfg = OmegaConf.select(config, "opsd_suite", default=None)
+                if suite_cfg is not None and OmegaConf.select(suite_cfg, "method", default=None):
+                    return OmegaConf.to_container(suite_cfg, resolve=True)
                 method_cfg = OmegaConf.select(config, "easyopd.method", default=None)
                 if method_cfg:
                     return OmegaConf.to_container(method_cfg, resolve=True)
         except ImportError:
             pass
+        except Exception:  # noqa: BLE001
+            pass
+
+        opsd_suite_cfg = None
+        if isinstance(config, dict):
+            opsd_suite_cfg = config.get("opsd_suite")
+        else:
+            opsd_suite_cfg = getattr(config, "opsd_suite", None)
+        if isinstance(opsd_suite_cfg, dict) and opsd_suite_cfg.get("method"):
+            return dict(opsd_suite_cfg)
+        if opsd_suite_cfg is not None and getattr(opsd_suite_cfg, "method", None):
+            return {
+                "method": getattr(opsd_suite_cfg, "method", None),
+                "distill_coef": getattr(opsd_suite_cfg, "distill_coef", 1.0),
+                "loss_agg_mode": getattr(opsd_suite_cfg, "loss_agg_mode", "token-mean"),
+                "alpha": getattr(opsd_suite_cfg, "alpha", 0.5),
+                "anchor_alpha": getattr(opsd_suite_cfg, "anchor_alpha", 1.0),
+                "alignment": getattr(opsd_suite_cfg, "alignment", 0.5),
+                "lambda_mix": getattr(opsd_suite_cfg, "lambda_mix", 0.5),
+                "renorm_order": getattr(opsd_suite_cfg, "renorm_order", 1.0),
+                "tilt": getattr(opsd_suite_cfg, "tilt", 1.0),
+            }
 
         if isinstance(config, dict):
             easyopd_cfg = config.get("easyopd", {})

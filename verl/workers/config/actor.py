@@ -25,7 +25,14 @@ from .engine import FSDPEngineConfig, McoreEngineConfig
 from .model import HFModelConfig
 from .optimizer import OptimizerConfig
 
-__all__ = ["SelfDistillationConfig", "PolicyLossConfig", "ActorConfig", "FSDPActorConfig", "McoreActorConfig"]
+__all__ = [
+    "SelfDistillationConfig",
+    "OPSDSuiteConfig",
+    "PolicyLossConfig",
+    "ActorConfig",
+    "FSDPActorConfig",
+    "McoreActorConfig",
+]
 
 
 # ============ [EasyOPD] Self-distillation configuration ============
@@ -104,6 +111,27 @@ class SelfDistillationConfig(BaseConfig):
     fallback_to_policy_loss_on_missing_teacher: bool = False
     log_prob_dump_dir: Optional[str] = None
 # ============ [EasyOPD] End ============
+
+
+# ============ [EasyOPD:opsd_suite] ============
+@dataclass
+class OPSDSuiteConfig(BaseConfig):
+    """Actor-local config for the 10 OPSD-suite self-distillation methods.
+
+    When ``method`` is set, the actor mixes GRPO with the method's EasyOPD
+    LossHook, using frozen-initial ref log-probs as the self-teacher.
+    """
+
+    method: Optional[str] = None
+    distill_coef: float = 1.0
+    loss_agg_mode: str = "token-mean"
+    alpha: float = 0.5
+    anchor_alpha: float = 1.0
+    alignment: float = 0.5
+    lambda_mix: float = 0.5
+    renorm_order: float = 1.0
+    tilt: float = 1.0
+# ============ [EasyOPD:opsd_suite] End ============
 
 
 @dataclass
@@ -218,6 +246,9 @@ class ActorConfig(BaseConfig):
     # ============ [EasyOPD] Self-distillation config ============
     self_distillation: SelfDistillationConfig = field(default_factory=SelfDistillationConfig)
     # ============ [EasyOPD] End ============
+    # ============ [EasyOPD:opsd_suite] ============
+    opsd_suite: OPSDSuiteConfig = field(default_factory=OPSDSuiteConfig)
+    # ============ [EasyOPD:opsd_suite] End ============
 
     # ============ [EasyOPD:OPSA] On-Policy Self-Distillation for Safety Alignment ============
     opsa_enable: bool = False

@@ -49,6 +49,27 @@ def list_methods():
         print(f"  {m:<12} [{status}]")
 
 
+def _overrides_to_dict(items: list[str]) -> dict:
+    """Parse hydra-style key=value overrides into a nested dict."""
+    import ast
+
+    out: dict = {}
+    for item in items:
+        if "=" not in item:
+            continue
+        key, value = item.split("=", 1)
+        try:
+            value = ast.literal_eval(value)
+        except (ValueError, SyntaxError):
+            pass
+        keys = key.split(".")
+        d = out
+        for k in keys[:-1]:
+            d = d.setdefault(k, {})
+        d[keys[-1]] = value
+    return out
+
+
 def resolve_config(method: str) -> Path:
     cfg = PROJECT_ROOT / "easyopd" / "config" / "opsd_suite" / f"{method}.yaml"
     if not cfg.exists():
@@ -213,8 +234,30 @@ def main():
         return
 
     if args.dry_run:
+        if args.method in EVAL_ONLY_BASELINES:
+            print(f"Dry run OK: method={args.method} model={model_name} eval-only")
+            return
+        from easyopd import EasyOPD
+
         cfg = resolve_config(args.method)
+        extra = _overrides_to_dict(
+            screen_overrides(model_name, args.seed, args.profile) + args.overrides
+        )
+        extra.setdefault("logging", {})
+        extra["logging"]["output_root"] = str(
+            PROJECT_ROOT / suite_run_dir(args.method, args.seed, model_name)
+        )
+        instance = EasyOPD.from_hparams(
+            args.method,
+            config_path=str(cfg),
+            auto_resolve_data=False,
+            **extra,
+        )
+        log_root = str(PROJECT_ROOT / suite_run_dir(args.method, args.seed, model_name))
+        result = instance.train(dry_run=True, output_dir=log_root)
         print(f"Dry run OK: method={args.method} model={model_name} config={cfg}")
+        if isinstance(result, dict) and result.get("command"):
+            print("Launch:", " ".join(str(x) for x in result["command"]))
         return
 
     if args.method in EVAL_ONLY_BASELINES:

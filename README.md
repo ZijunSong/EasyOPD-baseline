@@ -104,6 +104,14 @@ bash scripts/opsd_suite/run_method.sh --method top_16 --model_name Qwen/Qwen3-4B
 bash scripts/opsd_suite/run_method.sh --method opsd --model_name Qwen/Qwen3-4B-Instruct-2507
 ```
 
+10 个 OPSD 方法都已接入真实训练入口：`run_method.sh` → `run.py` → `run_easyopd.py` → `OPSDMethod.train()` → `python -m verl.trainer.main_ppo`。Actor 用 GRPO 数学奖励 + 各方法自己的 EasyOPD distill loss，teacher 是 frozen-initial ref。卡数从 `NGPUS_PER_NODE` / `CUDA_VISIBLE_DEVICES` 读取（CloudML 8 卡会自动用 8）。`top_16` 仍是 eval-only，不会走 `train()`。
+
+提交前可先验证启动命令而不真正开训：
+
+```bash
+python scripts/opsd_suite/run.py --method opsd --dry-run --model_name Qwen/Qwen3-4B-Instruct-2507
+```
+
 统一 screen 默认（所有方法对齐，不是 smoke 短跑）：
 
 | 项 | 值 |

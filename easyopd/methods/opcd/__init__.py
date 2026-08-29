@@ -30,6 +30,7 @@ from easyopd.methods.opcd.core import (
     truncate_experience,
     EXPERIENCE_SOLVE_PROMPT_TEMPLATE,
 )
+from easyopd.opsd_suite.train_entry import opsd_suite_train
 from easyopd.registry import register_method
 
 __all__ = [
@@ -64,3 +65,4 @@ class OPCDMethod:
         "verl/workers/actor/dp_actor.py",        # Added OPCD KL loss computation
         "verl/trainer/ppo/ray_trainer.py",       # Added consolidate stage logic
     ]
+    train = classmethod(opsd_suite_train)

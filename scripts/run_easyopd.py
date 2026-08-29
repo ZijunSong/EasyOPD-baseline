@@ -215,18 +215,27 @@ def main():
         print("Dry run complete. Configuration is valid.")
         print(f"  Method: {instance.method_name}")
         print(f"  Config: {instance.config}")
+        trainer = getattr(instance.method_cls, "train", None)
+        if callable(trainer):
+            output_dir = None
+            log_cfg = instance.config.get("logging") if isinstance(instance.config, dict) else None
+            if isinstance(log_cfg, dict):
+                output_dir = log_cfg.get("output_root")
+            result = instance.train(dry_run=True, output_dir=output_dir, extra_args=overrides)
+            if isinstance(result, dict) and result.get("command"):
+                print("  Launch:", " ".join(str(x) for x in result["command"]))
         sys.exit(0)
 
     # Start training
     print("Starting training...")
-    if hasattr(instance, "train"):
-        result = instance.train(dry_run=False, extra_args=overrides)
-        if hasattr(result, "returncode"):
-            sys.exit(int(result.returncode))
-        return
-    print("Note: Full training integration requires verl hook dispatch setup.")
-    print("Please use the method-specific run scripts in examples/ for now,")
-    print("or configure verl with easyopd.method.name in your training config.")
+    output_dir = None
+    log_cfg = instance.config.get("logging") if isinstance(instance.config, dict) else None
+    if isinstance(log_cfg, dict):
+        output_dir = log_cfg.get("output_root")
+    result = instance.train(dry_run=False, output_dir=output_dir, extra_args=overrides)
+    if hasattr(result, "returncode"):
+        sys.exit(int(result.returncode))
+    return
 
 
 if __name__ == "__main__":
